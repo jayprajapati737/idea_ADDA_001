@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "paths":{"@pyl/shared/*":["./apps/shared/*"]}
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
@@ -9,5 +10,6 @@
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
     "isolatedModules": true
+    
   }
 }
