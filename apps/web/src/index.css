@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(:root:has(> head > meta[name="color-scheme"][content="dark"]) *, .force-dark *));
+
+:root {
+  color-scheme: light dark;
+  --syi-bg: #ffffff;
+  --syi-bg-secondary: #f8fafc;
+  --syi-surface: #ffffff;
+  --syi-border: #e2e8f0;
+  --syi-navy: #142b49;
+  --syi-text: #142b49;
+  --syi-muted: #475569;
+  --syi-green: #16a34a;
+  --syi-green-hover: #15803d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:has(> head > meta[name="color-scheme"][content="light dark"]) {
+    --syi-bg: #0b1322;
+    --syi-bg-secondary: #111c30;
+    --syi-surface: #152238;
+    --syi-border: #233554;
+    --syi-navy: #f1f5f9;
+    --syi-text: #e2e8f0;
+    --syi-muted: #94a3b8;
+    --syi-green: #22c55e;
+    --syi-green-hover: #16a34a;
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+  --syi-bg: #0b1322;
+  --syi-bg-secondary: #111c30;
+  --syi-surface: #152238;
+  --syi-border: #233554;
+  --syi-navy: #f1f5f9;
+  --syi-text: #e2e8f0;
+  --syi-muted: #94a3b8;
+  --syi-green: #22c55e;
+  --syi-green-hover: #16a34a;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: var(--syi-bg);
+  color: var(--syi-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4 {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+}
+
+/* Accessible native modal scroll containment */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(15 23 42 / 0.6);
+  backdrop-filter: blur(4px);
+}

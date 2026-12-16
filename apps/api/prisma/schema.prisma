@@ -1,0 +1,789 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum AutoListStatus {
+  NONE
+  ELIGIBLE
+  APPROVED
+  REVOKED
+}
+
+enum AuthTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+  ADMIN_MFA
+}
+
+enum IdeaStatus {
+  DRAFT
+  PENDING_REVIEW
+  PUBLISHED
+  REJECTED
+  SUSPENDED
+  ARCHIVED
+}
+
+enum LicenseType {
+  NON_EXCLUSIVE
+  EXCLUSIVE
+  LIMITED
+  CUSTOM
+}
+
+enum FileScanStatus {
+  PENDING
+  CLEAN
+  REJECTED
+}
+
+enum OrderStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  REFUNDED
+  DISPUTED
+}
+
+enum PaymentGateway {
+  RAZORPAY
+  CASHFREE
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCESSFUL
+  FAILED
+  REFUNDED
+  DISPUTED
+}
+
+enum EntitlementStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum LedgerEntryType {
+  CREDIT_SALE
+  DEBIT_COMMISSION
+  CREDIT_DISCOVERY_FEE
+  DEBIT_PAYOUT
+  DEBIT_REFUND
+  ADJUSTMENT
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum BankKycStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum PremiumUnlockStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+}
+
+enum ReportTargetType {
+  IDEA
+  REVIEW
+  ORDER
+}
+
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED_BUYER
+  RESOLVED_SELLER
+  CLOSED
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id                  String     @id @default(cuid())
+  email               String     @unique
+  passwordHash        String
+  emailVerifiedAt     DateTime?
+  status              UserStatus     @default(ACTIVE)
+  canSell             Boolean        @default(true)
+  isVerifiedSeller    Boolean        @default(false)
+  verifiedSellerAt    DateTime?
+  autoListStatus      AutoListStatus @default(NONE)
+  autoListApprovedAt  DateTime?
+  autoListReviewedById String?
+  mfaEnabled          Boolean        @default(false)
+  mfaSecret           String?
+  lastLoginAt         DateTime?
+  deletedAt           DateTime?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  profile             UserProfile?
+  roles               UserRole[]
+  sessions            RefreshSession[]
+  authTokens          AuthToken[]
+  ideas               Idea[]                @relation("SellerIdeas")
+  orders              Order[]               @relation("BuyerOrders")
+  entitlements        PurchaseEntitlement[] @relation("BuyerEntitlements")
+  downloadLogs        DownloadLog[]
+  sellerBalance       SellerBalance?
+  bankAccounts        SellerBankAccount[]
+  payouts             SellerPayout[]
+  approvedPayouts     SellerPayout[]        @relation("ApprovedByAdmin")
+  premiumUnlocks      PremiumUnlock[]
+  reviews             Review[]
+  savedIdeas          SavedIdea[]
+  notifications       Notification[]
+  reportsSubmitted    Report[]              @relation("Reporter")
+  disputesOpened      Dispute[]             @relation("DisputeOpener")
+  adminAuditLogs      AdminAuditLog[]       @relation("AdminActor")
+  employeeAccount     EmployeeAccount?      @relation("EmployeeUser")
+  assignedEmployees   EmployeeAccount[]     @relation("AssignedByOwner")
+  transactions        Transaction[]
+  refundsRequested    Refund[]              @relation("RefundRequester")
+
+  @@index([email])
+  @@index([status])
+  @@map("users")
+}
+
+model UserProfile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  fullName    String
+  username    String   @unique
+  avatarUrl   String?
+  bio         String?
+  country     String   @default("India")
+  sellerAvgRating Float @default(0)
+  sellerReviewCount Int @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([username])
+  @@map("user_profiles")
+}
+
+model Role {
+  id          String       @id @default(cuid())
+  code        String       @unique
+  name        String
+  description String?
+  createdAt   DateTime     @default(now())
+
+  users       UserRole[]
+  permissions Permission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  description String?
+  roles       Role[]
+
+  @@map("permissions")
+}
+
+model UserRole {
+  id         String   @id @default(cuid())
+  userId     String
+  roleId     String
+  assignedAt DateTime @default(now())
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@map("user_roles")
+}
+
+model RefreshSession {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  userAgent  String?
+  ipAddress  String?
+  isAdmin    Boolean   @default(false)
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("refresh_sessions")
+}
+
+model AuthToken {
+  id        String        @id @default(cuid())
+  userId    String
+  type      AuthTokenType
+  tokenHash String        @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime      @default(now())
+
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("auth_tokens")
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String
+  iconName    String   @default("Lightbulb")
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  ideas       Idea[]
+
+  @@index([slug])
+  @@map("categories")
+}
+
+model Idea {
+  id                      String     @id @default(cuid())
+  sellerId                String
+  categoryId              String
+  slug                    String     @unique
+  title                   String
+  shortIntro              String
+  coverImageUrl           String?
+  descriptionHtml         String
+  problemSolved           String
+  howItWorks              String
+  potentialApps           String
+  benefits                String
+  pricePaise              Int
+  status                  IdeaStatus @default(DRAFT)
+  moderationNote          String?
+  textDeliverableComplete Boolean    @default(false)
+  isExclusiveSold         Boolean    @default(false)
+  featured                Boolean    @default(false)
+  trendingScore           Float      @default(0)
+  ratingAvg               Float      @default(0)
+  ratingCount             Int        @default(0)
+  salesCount              Int        @default(0)
+  viewCount               Int        @default(0)
+  publishedAt             DateTime?
+  deletedAt               DateTime?
+  createdAt               DateTime   @default(now())
+  updatedAt               DateTime   @updatedAt
+
+  seller                  User                  @relation("SellerIdeas", fields: [sellerId], references: [id])
+  category                Category              @relation(fields: [categoryId], references: [id])
+  images                  IdeaImage[]
+  files                   IdeaFile[]
+  license                 IdeaLicense?
+  orderItems              OrderItem[]
+  entitlements            PurchaseEntitlement[]
+  reviews                 Review[]
+  savedBy                 SavedIdea[]
+
+  @@index([status, categoryId])
+  @@index([status, ratingAvg])
+  @@index([status, trendingScore])
+  @@index([status, createdAt])
+  @@index([sellerId])
+  @@map("ideas")
+}
+
+model IdeaImage {
+  id         String   @id @default(cuid())
+  ideaId     String
+  storageKey String
+  url        String
+  caption    String?
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  idea       Idea     @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+
+  @@index([ideaId])
+  @@map("idea_images")
+}
+
+model IdeaFile {
+  id             String         @id @default(cuid())
+  ideaId         String
+  originalName   String
+  storageKey     String         @unique
+  mimeType       String
+  sizeBytes      Int
+  checksumSha256 String
+  scanStatus     FileScanStatus @default(CLEAN)
+  isPreviewable  Boolean        @default(false)
+  createdAt      DateTime       @default(now())
+
+  idea           Idea           @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  downloadLogs   DownloadLog[]
+
+  @@index([ideaId])
+  @@map("idea_files")
+}
+
+model IdeaLicense {
+  id                    String      @id @default(cuid())
+  ideaId                String      @unique
+  licenseType           LicenseType
+  commercialUse         Boolean     @default(true)
+  resaleAllowed         Boolean     @default(false)
+  redistributionAllowed Boolean     @default(false)
+  deliverablesSummary   String
+  additionalTerms       String?
+  rightsConfirmed       Boolean     @default(false)
+  version               Int         @default(1)
+  updatedAt             DateTime    @updatedAt
+  createdAt             DateTime    @default(now())
+
+  idea                  Idea        @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+
+  @@map("idea_licenses")
+}
+
+model Order {
+  id                  String      @id @default(cuid())
+  orderNumber         String      @unique
+  buyerId             String
+  status              OrderStatus @default(PENDING)
+  subtotalPaise       Int
+  commissionBps       Int
+  commissionPaise     Int
+  sellerProceedsPaise Int
+  currency            String      @default("INR")
+  completedAt         DateTime?
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  buyer               User        @relation("BuyerOrders", fields: [buyerId], references: [id])
+  items               OrderItem[]
+  payments            Payment[]
+  refunds             Refund[]
+  disputes            Dispute[]
+
+  @@index([buyerId, status])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id                  String   @id @default(cuid())
+  orderId             String
+  ideaId              String
+  sellerId            String
+  ideaTitleSnapshot   String
+  unitPricePaise      Int
+  commissionBps       Int
+  commissionPaise     Int
+  sellerProceedsPaise Int
+  createdAt           DateTime @default(now())
+
+  order               Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  idea                Idea                 @relation(fields: [ideaId], references: [id])
+  agreement           PurchaseAgreement?
+  entitlement         PurchaseEntitlement?
+
+  @@index([orderId])
+  @@index([ideaId])
+  @@index([sellerId])
+  @@map("order_items")
+}
+
+model PurchaseAgreement {
+  id                    String      @id @default(cuid())
+  orderItemId           String      @unique
+  licenseType           LicenseType
+  commercialUse         Boolean
+  resaleAllowed         Boolean
+  redistributionAllowed Boolean
+  deliverablesSummary   String
+  additionalTerms       String?
+  licenseVersion        Int
+  agreementTextSnapshot String
+  acceptedByBuyer       Boolean     @default(true)
+  acceptedAt            DateTime    @default(now())
+  acceptedIp            String?
+
+  orderItem             OrderItem   @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@map("purchase_agreements")
+}
+
+model Payment {
+  id               String         @id @default(cuid())
+  orderId          String?
+  premiumUnlockId  String?        @unique
+  gateway          PaymentGateway
+  gatewayOrderId   String         @unique
+  gatewayPaymentId String?        @unique
+  gatewaySignature String?
+  method           String?
+  amountPaise      Int
+  currency         String         @default("INR")
+  status           PaymentStatus  @default(PENDING)
+  idempotencyKey   String         @unique
+  failureReason    String?
+  paidAt           DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  order            Order?         @relation(fields: [orderId], references: [id])
+  premiumUnlock    PremiumUnlock? @relation(fields: [premiumUnlockId], references: [id])
+  refunds          Refund[]
+
+  @@index([orderId])
+  @@index([status])
+  @@map("payments")
+}
+
+model PaymentWebhook {
+  id             String         @id @default(cuid())
+  gateway        PaymentGateway
+  eventId        String         @unique
+  eventType      String
+  signatureValid Boolean
+  payload        Json
+  processedAt    DateTime?
+  createdAt      DateTime       @default(now())
+
+  @@index([eventType])
+  @@map("payment_webhooks")
+}
+
+model PurchaseEntitlement {
+  id          String            @id @default(cuid())
+  buyerId     String
+  ideaId      String
+  orderItemId String            @unique
+  status      EntitlementStatus @default(ACTIVE)
+  deliveredAt DateTime          @default(now())
+  createdAt   DateTime          @default(now())
+
+  buyer        User          @relation("BuyerEntitlements", fields: [buyerId], references: [id])
+  idea         Idea          @relation(fields: [ideaId], references: [id])
+  orderItem    OrderItem     @relation(fields: [orderItemId], references: [id])
+  downloadLogs DownloadLog[]
+  review       Review?
+
+  @@unique([buyerId, ideaId])
+  @@index([buyerId, status])
+  @@map("purchase_entitlements")
+}
+
+model DownloadLog {
+  id            String   @id @default(cuid())
+  entitlementId String
+  ideaFileId    String
+  buyerId       String
+  ipAddress     String?
+  userAgent     String?
+  downloadedAt  DateTime @default(now())
+
+  entitlement   PurchaseEntitlement @relation(fields: [entitlementId], references: [id], onDelete: Cascade)
+  ideaFile      IdeaFile            @relation(fields: [ideaFileId], references: [id], onDelete: Cascade)
+  buyer         User                @relation(fields: [buyerId], references: [id])
+
+  @@index([entitlementId])
+  @@index([buyerId])
+  @@map("download_logs")
+}
+
+model Transaction {
+  id                String          @id @default(cuid())
+  userId            String?
+  type              LedgerEntryType
+  amountPaise       BigInt
+  balanceAfterPaise BigInt?
+  currency          String          @default("INR")
+  referenceType     String
+  referenceId       String
+  description       String
+  metadata          Json?
+  createdAt         DateTime        @default(now())
+
+  user              User?           @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([referenceType, referenceId])
+  @@index([type])
+  @@map("transactions")
+}
+
+model SellerBalance {
+  id                  String   @id @default(cuid())
+  sellerId            String   @unique
+  pendingPaise        BigInt   @default(0)
+  availablePaise      BigInt   @default(0)
+  totalEarnedPaise    BigInt   @default(0)
+  totalWithdrawnPaise BigInt   @default(0)
+  customCommissionBps Int?
+  updatedAt           DateTime @updatedAt
+  createdAt           DateTime @default(now())
+
+  seller              User     @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@map("seller_balances")
+}
+
+model SellerBankAccount {
+  id                 String        @id @default(cuid())
+  sellerId           String
+  payoutMethod       String        @default("BANK")
+  accountHolderName  String
+  accountNumberLast4 String?
+  accountNumberEnc   String?
+  ifscCode           String?
+  bankName           String?
+  upiId              String?
+  kycStatus          BankKycStatus @default(PENDING)
+  isDefault          Boolean       @default(true)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  seller             User           @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  payouts            SellerPayout[]
+
+  @@index([sellerId])
+  @@map("seller_bank_accounts")
+}
+
+model SellerPayout {
+  id                String       @id @default(cuid())
+  sellerId          String
+  bankAccountId     String
+  amountPaise       BigInt
+  status            PayoutStatus @default(PENDING)
+  providerReference String?
+  failureReason     String?
+  approvedById      String?
+  processedAt       DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  seller            User              @relation(fields: [sellerId], references: [id])
+  bankAccount       SellerBankAccount @relation(fields: [bankAccountId], references: [id])
+  approvedBy        User?             @relation("ApprovedByAdmin", fields: [approvedById], references: [id])
+
+  @@index([sellerId, status])
+  @@map("seller_payouts")
+}
+
+model PremiumUnlock {
+  id              String              @id @default(cuid())
+  buyerId         String
+  searchSignature String
+  queryParams     Json
+  amountPaise     Int                 @default(2000)
+  unlockedIdeaIds Json
+  status          PremiumUnlockStatus @default(PENDING)
+  expiresAt       DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  buyer           User                @relation(fields: [buyerId], references: [id])
+  payment         Payment?
+
+  @@index([buyerId, searchSignature, status])
+  @@map("premium_unlocks")
+}
+
+model Review {
+  id                String    @id @default(cuid())
+  ideaId            String
+  buyerId           String
+  entitlementId     String    @unique
+  rating            Int
+  comment           String
+  sellerResponse    String?
+  sellerRespondedAt DateTime?
+  isHidden          Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  idea              Idea                @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  buyer             User                @relation(fields: [buyerId], references: [id])
+  entitlement       PurchaseEntitlement @relation(fields: [entitlementId], references: [id], onDelete: Cascade)
+
+  @@index([ideaId, isHidden])
+  @@map("reviews")
+}
+
+model SavedIdea {
+  id        String   @id @default(cuid())
+  userId    String
+  ideaId    String
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  idea      Idea     @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, ideaId])
+  @@map("saved_ideas")
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+model Report {
+  id             String           @id @default(cuid())
+  reporterId     String
+  targetType     ReportTargetType
+  targetId       String
+  reason         String
+  details        String
+  status         ReportStatus     @default(OPEN)
+  resolutionNote String?
+  resolvedAt     DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  reporter       User             @relation("Reporter", fields: [reporterId], references: [id])
+
+  @@index([status, targetType])
+  @@map("reports")
+}
+
+model Dispute {
+  id          String        @id @default(cuid())
+  orderId     String
+  openedById  String
+  reason      String
+  description String
+  status      DisputeStatus @default(OPEN)
+  resolution  String?
+  resolvedAt  DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  order       Order         @relation(fields: [orderId], references: [id])
+  openedBy    User          @relation("DisputeOpener", fields: [openedById], references: [id])
+
+  @@index([status])
+  @@map("disputes")
+}
+
+model Refund {
+  id              String       @id @default(cuid())
+  orderId         String
+  paymentId       String
+  requestedById   String
+  amountPaise     Int
+  reason          String
+  status          RefundStatus @default(PENDING)
+  gatewayRefundId String?
+  processedAt     DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  order           Order        @relation(fields: [orderId], references: [id])
+  payment         Payment      @relation(fields: [paymentId], references: [id])
+  requestedBy     User         @relation("RefundRequester", fields: [requestedById], references: [id])
+
+  @@index([orderId])
+  @@index([status])
+  @@map("refunds")
+}
+
+model AdminAuditLog {
+  id           String   @id @default(cuid())
+  actorId      String
+  action       String
+  resourceType String
+  resourceId   String?
+  details      Json?
+  ipAddress    String?
+  createdAt    DateTime @default(now())
+
+  actor        User     @relation("AdminActor", fields: [actorId], references: [id])
+
+  @@index([actorId])
+  @@index([resourceType, resourceId])
+  @@index([createdAt])
+  @@map("admin_audit_logs")
+}
+
+model EmployeeAccount {
+  id           String    @id @default(cuid())
+  userId       String    @unique
+  title        String
+  permissions  Json
+  assignedById String
+  revokedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user         User      @relation("EmployeeUser", fields: [userId], references: [id], onDelete: Cascade)
+  assignedBy   User      @relation("AssignedByOwner", fields: [assignedById], references: [id])
+
+  @@map("employee_accounts")
+}
+
+model PlatformSetting {
+  id                      String   @id @default("default")
+  defaultCommissionBps    Int      @default(500)
+  premiumUnlockPricePaise Int      @default(2000)
+  autoPublishIdeas        Boolean  @default(false)
+  maintenanceMode         Boolean  @default(false)
+  announcementBanner      String?
+  featuredIdeaIds         Json     @default("[]")
+  homepageConfig          Json     @default("{}")
+  updatedAt               DateTime @updatedAt
+
+  @@map("platform_settings")
+}

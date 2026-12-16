@@ -1,0 +1,26 @@
+{
+  "name": "sell-your-idea",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sell Your Idea — Full-Stack Digital Idea Marketplace",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @syi/api --filter @syi/web dev",
+    "dev:api": "pnpm --filter @syi/api dev",
+    "dev:web": "pnpm --filter @syi/web dev",
+    "db:local": "node scripts/local-pg.mjs",
+    "build": "pnpm --filter @syi/shared build && pnpm --filter @syi/api build && pnpm --filter @syi/web build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @syi/shared test && pnpm --filter @syi/api test && pnpm --filter @syi/web test",
+    "db:generate": "pnpm --filter @syi/api db:generate",
+    "db:migrate": "pnpm --filter @syi/api db:migrate",
+    "db:deploy": "pnpm --filter @syi/api db:deploy",
+    "db:seed": "pnpm --filter @syi/api db:seed"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "devDependencies": {
+    "embedded-postgres": "19.0.0-beta.20"
+  }
+}
